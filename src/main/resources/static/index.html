@@ -4,7 +4,6 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>eRegistrar Client UI</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/tailwind.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
 </head>
 <body class="bg-light">
@@ -87,13 +86,66 @@
     </div>
 </div>
 
+<div class="modal fade" id="updateModal" tabindex="-1" aria-labelledby="updateModalLabel" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header bg-warning text-dark">
+                <h5 class="modal-title fw-bold" id="updateModalLabel">Update Student Info</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <form id="updateForm">
+                    <input type="hidden" id="editStudentId">
+                    <div class="mb-3">
+                        <label class="form-label">Student Number</label>
+                        <input type="text" id="editStudentNumber" class="form-control" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">First Name</label>
+                        <input type="text" id="editFirstName" class="form-control" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Middle Name</label>
+                        <input type="text" id="editMiddleName" class="form-control">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Last Name</label>
+                        <input type="text" id="editLastName" class="form-control" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">CGPA</label>
+                        <input type="number" id="editCgpa" class="form-control" step="0.01" min="0" max="4" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Enrollment Date</label>
+                        <input type="date" id="editEnrollmentDate" class="form-control" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Is International?</label>
+                        <select id="editIsInternational" class="form-select">
+                            <option value="Yes">Yes</option>
+                            <option value="No">No</option>
+                        </select>
+                    </div>
+                    <button type="submit" class="btn btn-primary w-100">Save Changes</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+
 <script>
-    const API_BASE_URL = "http://localhost/eregistrar/api/student";
+    const API_BASE_URL = "http://localhost:8080/eregistrar/api/student";
+    let bootstrapModal;
 
-    // Tự động tải danh sách khi vừa mở trang lên
-    document.addEventListener("DOMContentLoaded", fetchStudentList);
+    document.addEventListener("DOMContentLoaded", () => {
+        fetchStudentList();
+        bootstrapModal = new bootstrap.Modal(document.getElementById('updateModal'));
+    });
 
-    // 1. Hàm lấy danh sách sinh viên (GET /list)
+    // 1. LẤY DANH SÁCH SINH VIÊN (GET)
     async function fetchStudentList() {
         try {
             const response = await fetch(`${API_BASE_URL}/list`);
@@ -101,7 +153,7 @@
 
             const students = await response.json();
             const tbody = document.getElementById("studentTableBody");
-            tbody.innerHTML = ""; // Xóa dữ liệu cũ
+            tbody.innerHTML = "";
 
             if (students.length === 0) {
                 tbody.innerHTML = `<tr><td colspan="7" class="text-center py-3 text-muted">No students registered yet.</td></tr>`;
@@ -110,6 +162,9 @@
 
             students.forEach(st => {
                 const fullName = `${st.firstName} ${st.middleName ? st.middleName + ' ' : ''}${st.lastName}`;
+                // Chuẩn hóa chuỗi dữ liệu JSON để đưa an toàn vào thuộc tính HTML nhằm chuẩn bị cho hàm Edit
+                const studentJson = JSON.stringify(st).replace(/"/g, '&quot;');
+
                 tbody.innerHTML += `
                         <tr>
                             <td>${st.studentId}</td>
@@ -119,6 +174,7 @@
                             <td>${st.enrollmentDate}</td>
                             <td>${st.isInternational}</td>
                             <td>
+                                <button class="btn btn-sm btn-warning me-1 text-dark fw-bold" onclick="openUpdateModal('${studentJson}')">Edit</button>
                                 <button class="btn btn-sm btn-danger" onclick="deleteStudent(${st.studentId})">Delete</button>
                             </td>
                         </tr>
@@ -126,14 +182,12 @@
             });
         } catch (error) {
             console.error("Error:", error);
-            alert("Cannot connect to eRegistrar API backend!");
         }
     }
 
-    // 2. Hàm gửi dữ liệu đăng ký mới (POST /register)
+    // 2. ĐĂNG KÝ MỚI (POST)
     document.getElementById("studentForm").addEventListener("submit", async (e) => {
-        e.preventDefault(); // Ngăn trang web bị reload lại
-
+        e.preventDefault();
         const studentData = {
             studentNumber: document.getElementById("studentNumber").value,
             firstName: document.getElementById("firstName").value,
@@ -153,36 +207,81 @@
 
             if (response.ok) {
                 alert("🎉 Student registered successfully!");
-                document.getElementById("studentForm").reset(); // Xóa sạch dữ liệu form nhập
-                fetchStudentList(); // Tải lại danh sách mới cập nhật
+                document.getElementById("studentForm").reset();
+                fetchStudentList();
             } else {
-                const errData = await response.json().catch(() => ({ error: "Bad Request" }));
-                alert(`❌ Failed to register: ${errData.error || 'Check input constraints (e.g. Duplicate Student Number)'}`);
+                alert("❌ Failed to register. Check constraints.");
             }
         } catch (error) {
-            console.error("Error:", error);
-            alert("Server error occurred during registration.");
+            alert("Error connecting to server.");
         }
     });
 
-    // 3. Hàm xóa sinh viên (DELETE /delete/{id})
-    async function deleteStudent(id) {
-        if (!confirm(`Are you sure you want to delete Student with ID: ${id}?`)) return;
+    // 3. MỞ POPUP VÀ ĐỔ DỮ LIỆU CŨ VÀO FORM UPDATE
+    function openUpdateModal(studentStr) {
+        const student = JSON.parse(studentStr);
+
+        // Đổ data cũ vào các ô input của form modal
+        document.getElementById("editStudentId").value = student.studentId;
+        document.getElementById("editStudentNumber").value = student.studentNumber;
+        document.getElementById("editFirstName").value = student.firstName;
+        document.getElementById("editMiddleName").value = student.middleName || "";
+        document.getElementById("editLastName").value = student.lastName;
+        document.getElementById("editCgpa").value = student.cgpa;
+        document.getElementById("editEnrollmentDate").value = student.enrollmentDate;
+        document.getElementById("editIsInternational").value = student.isInternational;
+
+        // Bật modal lên màn hình
+        bootstrapModal.show();
+    }
+
+    // 4. THỰC THI GỬI LỆNH UPDATE LÊN BACKEND (PUT)
+    document.getElementById("updateForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const id = document.getElementById("editStudentId").value;
+
+        const updatedData = {
+            studentNumber: document.getElementById("editStudentNumber").value,
+            firstName: document.getElementById("editFirstName").value,
+            middleName: document.getElementById("editMiddleName").value,
+            lastName: document.getElementById("editLastName").value,
+            cgpa: parseFloat(document.getElementById("editCgpa").value),
+            enrollmentDate: document.getElementById("editEnrollmentDate").value,
+            isInternational: document.getElementById("editIsInternational").value
+        };
 
         try {
-            const response = await fetch(`${API_BASE_URL}/delete/${id}`, {
-                method: "DELETE"
+            const response = await fetch(`${API_BASE_URL}/update/${id}`, {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(updatedData)
             });
 
             if (response.ok) {
-                alert("🗑️ Student deleted successfully.");
-                fetchStudentList(); // Cập nhật lại giao diện bảng
+                alert("🆙 Student information updated successfully!");
+                bootstrapModal.hide(); // Ẩn hộp thoại modal
+                fetchStudentList();    // Làm mới danh sách bảng
             } else {
-                alert("❌ Failed to delete. Student might not exist.");
+                alert("❌ Update failed. Check constraints (e.g. Unique Student Number).");
             }
         } catch (error) {
-            console.error("Error:", error);
-            alert("Server error occurred during deletion.");
+            alert("Server error occurred during update.");
+        }
+    });
+
+    // 5. XÓA SINH VIÊN (DELETE)
+    async function deleteStudent(id) {
+        if (!confirm(`Are you sure you want to delete Student with ID: ${id}?`)) return;
+        try {
+            const response = await fetch(`${API_BASE_URL}/delete/${id}`, { method: "DELETE" });
+            if (response.ok) {
+                alert("🗑️ Student deleted successfully.");
+                fetchStudentList();
+            } else {
+                alert("❌ Failed to delete.");
+            }
+        } catch (error) {
+            alert("Error connecting to server.");
         }
     }
 </script>
